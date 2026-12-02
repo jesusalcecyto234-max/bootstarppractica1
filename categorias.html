@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
+    <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.dataTables.min.css">
     <link rel="stylesheet" href="css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <title>CATEGORIA</title>
@@ -24,12 +26,12 @@
            <hr class="text-white">
            <ul class="nav nav-pills flex-column mb-auto">
             <li class="nav-item mb-2">
-              <a href="tiendita.html" class="nav-link text-white active">
+              <a href="tiendita.html" class="nav-link text-white">
                  PRODUCTOS
               </a>
             </li>
             <li class="nav-item mb-2">
-              <a href="categorias.html" class="nav-link text-white">
+              <a href="categorias.html" class="nav-link text-white active">
                  CATEGORÍAS
               </a>
             </li>
@@ -41,16 +43,18 @@
             <div class="d-flex justify-content-end">
                 <button type="button" class="btn-solid btn-styled theme-primary w-25" onclick="document.getElementById('addProducto').showModal()"><i class="bi bi-person-plus"></i>Agregar</button>
             </div>
-            <table class="table table-striped table-hover mt-3">
-                <tr>
-                    <td>CATEGORIA</td>
-                    <td>ACTION</td>
-                </tr>
+            <table id="miTabla" class="table table-striped table-hover mt-3" style="width:100%">
+                <thead>
+                    <tr>
+                        <th>CATEGORIA</th>
+                        <th>ACTION</th>
+                    </tr>
+                </thead>
                 <tbody id="productos"></tbody>
             </table>
         </div>
 
-    </div> 
+    </div>
 
     <dialog class="dialog" id="addProducto">
       <div class="dialog-header">
@@ -67,8 +71,250 @@
       </div>
     </dialog>
 
+    <script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.2/js/dataTables.buttons.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/pdfmake.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/vfs_fonts.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
+
+    <script>
+    $(document).ready(function() {
+        function quitarB(valor) {
+            if (valor === null || valor === undefined) return '';
+            let str = String(valor);
+            const area = document.createElement('textarea');
+            area.innerHTML = str;
+            str = area.value;
+            return str.replace(/<\/?b\s*>/gi, '').replace(/<[^>]*>/g, '').trim();
+        }
+
+        function limpiarObjetoPdf(item) {
+            if (typeof item === 'string') {
+                return quitarB(item);
+            }
+            if (Array.isArray(item)) {
+                return item.map(limpiarObjetoPdf);
+            }
+            if (item && typeof item === 'object') {
+                if (typeof item.text === 'string') {
+                    item.text = quitarB(item.text);
+                } else if (Array.isArray(item.text)) {
+                    item.text = item.text.map(limpiarObjetoPdf);
+                }
+                if (Array.isArray(item.stack)) {
+                    item.stack = item.stack.map(limpiarObjetoPdf);
+                }
+            }
+            return item;
+        }
+
+        function inicializarDataTable() {
+            if ($.fn.DataTable.isDataTable('#miTabla')) {
+                window.tablaCategorias.destroy();
+            }
+
+            window.tablaCategorias = $('#miTabla').DataTable({
+                dom: 'Bfrtip',
+                buttons: [
+                    {
+                        extend: 'excelHtml5',
+                        text: 'Excel',
+                        className: 'btn btn-success btn-sm',
+                        exportOptions: {
+                            columns: [0],
+                            stripHtml: true,
+                            format: {
+                                body: function(data, row, column, node) {
+                                    return quitarB($(node).text() || data);
+                                }
+                            }
+                        }
+                    },
+                    {
+                        extend: 'pdfHtml5',
+                        text: 'PDF',
+                        className: 'btn btn-danger btn-sm',
+                        orientation: 'landscape',
+                        pageSize: 'LETTER',
+                        exportOptions: {
+                            columns: [0],
+                            stripHtml: true,
+                            format: {
+                                body: function(data, row, column, node) {
+                                    return quitarB($(node).text() || data);
+                                }
+                            }
+                        },
+                        customize: function(doc) {
+                            doc.pageMargins = [36, 30, 36, 30];
+
+                            doc.content[0].text = 'REPORTE DE CATEGORIAS - TIENDITA';
+                            doc.content[0].alignment = 'center';
+                            doc.content[0].fontSize = 15;
+                            doc.content[0].bold = true;
+                            doc.content[0].margin = [0, 0, 0, 15];
+
+                            const tableIndex = doc.content.findIndex(el => el && el.table);
+                            if (tableIndex === -1) return;
+
+                            const tableWrapper = doc.content[tableIndex];
+                            const tableNode = tableWrapper.table;
+
+                            tableNode.widths = ['*'];
+
+                            tableWrapper.layout = {
+                                hLineWidth: () => 0.5,
+                                vLineWidth: () => 0.5,
+                                hLineColor: () => '#dee2e6',
+                                vLineColor: () => '#dee2e6',
+                                paddingLeft: () => 6,
+                                paddingRight: () => 6,
+                                paddingTop: () => 5,
+                                paddingBottom: () => 5
+                            };
+
+                            tableNode.body.forEach((row, rowIndex) => {
+                                row.forEach((cell, colIndex) => {
+                                    const limpia = limpiarObjetoPdf(cell);
+                                    row[colIndex] = limpia;
+
+                                    if (rowIndex === 0) {
+                                        if (typeof limpia === 'object' && limpia !== null) {
+                                            limpia.fillColor = '#0d6efd';
+                                            limpia.color = '#ffffff';
+                                            limpia.bold = true;
+                                            limpia.alignment = 'center';
+                                        }
+                                    } else if (typeof limpia === 'object' && limpia !== null) {
+                                        limpia.alignment = 'center';
+                                        if (rowIndex % 2 === 0) {
+                                            limpia.fillColor = '#f8f9fa';
+                                        }
+                                    }
+                                });
+                            });
+                        }
+                    }
+                ],
+                language: {
+                    processing: "Procesando...",
+                    search: "Buscar:",
+                    lengthMenu: "Mostrar _MENU_ registros",
+                    info: "Mostrando _START_ a _END_ de _TOTAL_ registros",
+                    infoEmpty: "Mostrando 0 a 0 de 0 registros",
+                    infoFiltered: "(filtrado de _MAX_ registros totales)",
+                    loadingRecords: "Cargando...",
+                    zeroRecords: "No se encontraron resultados",
+                    emptyTable: "Ningún dato disponible en esta tabla",
+                    paginate: {
+                        first: "Primero",
+                        previous: "Anterior",
+                        next: "Siguiente",
+                        last: "Último"
+                    }
+                }
+            });
+        }
+
+        window.refrescarDataTable = inicializarDataTable;
+        inicializarDataTable();
+    });
+    </script>
+
+    <style>
+    .dataTables_wrapper {
+        font-family: inherit;
+        color: #333;
+        padding: 10px 0;
+    }
+
+    .dataTables_wrapper .dataTables_filter input {
+        border: 1px solid #ced4da;
+        border-radius: 6px;
+        padding: 5px 10px;
+        outline: none;
+        background-color: #f8f9fa;
+    }
+    .dataTables_wrapper .dataTables_filter input:focus {
+        border-color: #86b7fe;
+        box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+    }
+
+    .dataTables_wrapper .dataTables_length select {
+        border: 1px solid #ced4da;
+        border-radius: 6px;
+        padding: 4px 8px;
+        background-color: #f8f9fa;
+    }
+
+    .dataTables_wrapper .dataTables_paginate .paginate_button {
+        border: 1px solid #dee2e6 !important;
+        border-radius: 6px !important;
+        background: #f8f9fa !important;
+        color: #0d6efd !important;
+        margin: 0 2px;
+    }
+
+    .dataTables_wrapper .dataTables_paginate .paginate_button.current,
+    .dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
+        background: #0d6efd !important;
+        color: white !important;
+        border-color: #0d6efd !important;
+    }
+
+    .dataTables_wrapper .dataTables_paginate .paginate_button:hover {
+        background: #e9ecef !important;
+        color: #0a58ca !important;
+        border-color: #dee2e6 !important;
+    }
+
+    .dt-buttons {
+        margin-bottom: 15px;
+        display: flex;
+        gap: 10px;
+    }
+
+    button.dt-button.buttons-html5 {
+        border-radius: 8px !important;
+        padding: 8px 16px !important;
+        font-weight: 600 !important;
+        font-size: 14px !important;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1) !important;
+        transition: all 0.3s ease !important;
+        border: none !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+    }
+
+    button.dt-button.buttons-excel {
+        background: linear-gradient(135deg, #28a745, #20c997) !important;
+        color: #ffffff !important;
+    }
+    button.dt-button.buttons-excel:hover {
+        background: linear-gradient(135deg, #218838, #1ba87e) !important;
+        transform: translateY(-2px);
+        box-shadow: 0 6px 12px rgba(40, 167, 69, 0.3) !important;
+        color: #ffffff !important;
+    }
+
+    button.dt-button.buttons-pdf {
+        background: linear-gradient(135deg, #dc3545, #fd7e14) !important;
+        color: #ffffff !important;
+    }
+    button.dt-button.buttons-pdf:hover {
+        background: linear-gradient(135deg, #bb2d3b, #e86b02) !important;
+        transform: translateY(-2px);
+        box-shadow: 0 6px 12px rgba(220, 53, 69, 0.3) !important;
+        color: #ffffff !important;
+    }
+    </style>
+
     <script type="module" src="js/bootstrap.bundle.min.js"></script>
     <script src="js/sweetalert2.all.min.js"></script>
-    <script src="categoriaapp.js"></script> <!-- Ruta corregida con la carpeta js/ -->
+    <script src="categoriaapp.js"></script>
 </body>
 </html>

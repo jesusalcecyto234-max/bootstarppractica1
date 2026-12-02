@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
+    <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.dataTables.min.css">
     <link rel="stylesheet" href="css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <title>PRACTICAS JAVASCRIPT</title>
@@ -38,33 +40,47 @@
 
         <div class="container p-4 bg-inverse mt-5 card">
             <h1 class="text-center fg-black">TIENDITA</h1><hr>
-            <div class="d-flex justify-content-end">
-                <button type="button" class="btn-solid btn-styled theme-primary w-25" onclick="document.getElementById('addProducto').showModal()"><i class="bi bi-person-plus"></i>Agregar</button>
-            </div>
-            <table class="table table-striped table-hover mt-3">
-                <tr>
-                    <td>PRODUCTO</td>
-                    <td>PRECIO</td>
-                    <td>CANTIDAD</td>
-                    <td>CATEGORIA</td>
-                    <td>IMAGEN</td>
-                    <td>ACTION</td>
-                </tr>
-                <tbody id="productos"></tbody>
-               <tr>
-        <td colspan="1" class="text-end"><b>TOTAL PRECIOS:</b></td>
-        <td><b><span id="totalPrecio"></span></b></td>
-         <td colspan="1" class="text-end"><b>TOTAL CANTIDAD:</b></td>
-        <td><b><span id="totalCantidad"></span></b></td>
-        <td colspan="3"></td>
-    </tr>
 
-  
-    <tr>
-        <td colspan="1"><b>TOTAL PRECIO POR PRODUCTO</b></td>
-        <td><b><span id="totalPrecioProducto"></span></b></td>
-        <td colspan="4"></td>
-    </tr>
+            <div class="d-flex justify-content-between align-items-end gap-3 mb-3">
+                <div class="w-50">
+                    <label for="filtroCategoria" class="form-label fw-bold mb-1 text-dark">Filtrar por categoría</label>
+                    <select id="filtroCategoria" class="form-select text-dark bg-light">
+                        <option value="">Todas las categorías</option>
+                    </select>
+                </div>
+                <button type="button" class="btn-solid btn-styled theme-primary w-25" onclick="document.getElementById('addProducto').showModal()">
+                    <i class="bi bi-person-plus"></i>Agregar
+                </button>
+            </div>
+
+            <table id="miTabla" class="table table-striped table-hover mt-3" style="width:100%">
+                <thead>
+                    <tr>
+                        <th>PRODUCTO</th>
+                        <th>PRECIO</th>
+                        <th>CANTIDAD</th>
+                        <th>CATEGORIA</th>
+                        <th>IMAGEN</th>
+                        <th>ACTION</th>
+                    </tr>
+                </thead>
+                <tbody id="productos">
+
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="1" class="text-end"><b>TOTAL PRECIOS:</b></td>
+                        <td><b><span id="totalPrecio"></span></b></td>
+                        <td colspan="1" class="text-end"><b>TOTAL CANTIDAD:</b></td>
+                        <td><b><span id="totalCantidad"></span></b></td>
+                        <td colspan="2"></td>
+                    </tr>
+                    <tr>
+                        <td colspan="1"><b>TOTAL PRECIO POR PRODUCTO</b></td>
+                        <td><b><span id="totalPrecioProducto"></span></b></td>
+                        <td colspan="4"></td>
+                    </tr>
+                </tfoot>
             </table>
         </div>
 
@@ -122,6 +138,303 @@
         </dialog>
 
     </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.2/js/dataTables.buttons.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/pdfmake.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/vfs_fonts.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
+    <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
+
+    <script>
+    $(document).ready(function() {
+        function quitarB(valor) {
+            if (valor === null || valor === undefined) return '';
+            let str = String(valor);
+            const area = document.createElement('textarea');
+            area.innerHTML = str;
+            str = area.value;
+            return str.replace(/<\/?b\s*>/gi, '').replace(/<[^>]*>/g, '').trim();
+        }
+
+        function limpiarObjetoPdf(item) {
+            if (typeof item === 'string') {
+                return quitarB(item);
+            }
+            if (Array.isArray(item)) {
+                return item.map(limpiarObjetoPdf);
+            }
+            if (item && typeof item === 'object') {
+                if (typeof item.text === 'string') {
+                    item.text = quitarB(item.text);
+                } else if (Array.isArray(item.text)) {
+                    item.text = item.text.map(limpiarObjetoPdf);
+                }
+                if (Array.isArray(item.stack)) {
+                    item.stack = item.stack.map(limpiarObjetoPdf);
+                }
+            }
+            return item;
+        }
+
+        function inicializarDataTable() {
+            if ($.fn.DataTable.isDataTable('#miTabla')) {
+                window.tablaProductos.destroy();
+            }
+
+            window.tablaProductos = $('#miTabla').DataTable({
+                dom: 'Bfrtip',
+                buttons: [
+                    {
+                        extend: 'excelHtml5',
+                        text: 'Excel',
+                        className: 'btn btn-success btn-sm',
+                        exportOptions: {
+                            columns: [0, 1, 2, 3],
+                            stripHtml: true,
+                            format: {
+                                body: function(data, row, column, node) {
+                                    return quitarB($(node).text() || data);
+                                }
+                            }
+                        }
+                    },
+                    {
+                        extend: 'pdfHtml5',
+                        text: 'PDF',
+                        className: 'btn btn-danger btn-sm',
+                        orientation: 'landscape',
+                        pageSize: 'LETTER',
+                        exportOptions: {
+                            columns: [0, 1, 2, 3, 4],
+                            footer: true,
+                            stripHtml: true,
+                            format: {
+                                body: function(data, row, column, node) {
+                                    if (column === 4) {
+                                        const img = $(node).find('img');
+                                        return img.length > 0 ? img.attr('src') : '';
+                                    }
+                                    return quitarB($(node).text() || data);
+                                }
+                            }
+                        },
+                        customize: function(doc) {
+                            doc.pageMargins = [36, 30, 36, 30];
+
+                            const catFiltro = $('#filtroCategoria').val();
+                            doc.content[0].text = catFiltro
+                                ? `REPORTE DE PRODUCTOS (${catFiltro.toUpperCase()}) - TIENDITA`
+                                : 'REPORTE DE PRODUCTOS - TIENDITA';
+                            doc.content[0].alignment = 'center';
+                            doc.content[0].fontSize = 15;
+                            doc.content[0].bold = true;
+                            doc.content[0].margin = [0, 0, 0, 15];
+
+                            const tableIndex = doc.content.findIndex(el => el && el.table);
+                            if (tableIndex === -1) return;
+
+                            const tableWrapper = doc.content[tableIndex];
+                            const tableNode = tableWrapper.table;
+
+                            tableNode.widths = ['*', 90, 90, '*', 80];
+
+                            tableWrapper.layout = {
+                                hLineWidth: () => 0.5,
+                                vLineWidth: () => 0.5,
+                                hLineColor: () => '#dee2e6',
+                                vLineColor: () => '#dee2e6',
+                                paddingLeft: () => 6,
+                                paddingRight: () => 6,
+                                paddingTop: () => 5,
+                                paddingBottom: () => 5
+                            };
+
+                            tableNode.body.forEach((row, rowIndex) => {
+                                row.forEach((cell, colIndex) => {
+                                    const limpia = limpiarObjetoPdf(cell);
+                                    row[colIndex] = limpia;
+
+                                    if (rowIndex === 0) {
+                                        if (typeof limpia === 'object' && limpia !== null) {
+                                            limpia.fillColor = '#0d6efd';
+                                            limpia.color = '#ffffff';
+                                            limpia.bold = true;
+                                            limpia.alignment = 'center';
+                                        }
+                                    } else if (colIndex !== 4 && typeof limpia === 'object' && limpia !== null) {
+                                        limpia.alignment = 'center';
+                                        if (rowIndex % 2 === 0) {
+                                            limpia.fillColor = '#f8f9fa';
+                                        }
+                                    }
+                                });
+
+                                const imgCell = row[4];
+                                const srcImg = (typeof imgCell === 'string' && imgCell.startsWith('data:image'))
+                                    ? imgCell
+                                    : (imgCell && typeof imgCell.text === 'string' && imgCell.text.startsWith('data:image'))
+                                        ? imgCell.text
+                                        : null;
+
+                                if (rowIndex > 0 && srcImg) {
+                                    row[4] = {
+                                        image: srcImg,
+                                        width: 38,
+                                        height: 38,
+                                        alignment: 'center',
+                                        fillColor: (rowIndex % 2 === 0) ? '#f8f9fa' : '#ffffff'
+                                    };
+                                }
+                            });
+
+                            const totalPrecio = $('#totalPrecio').text().trim();
+                            const totalCantidad = $('#totalCantidad').text().trim();
+                            const totalPrecioProducto = $('#totalPrecioProducto').text().trim();
+
+                            tableNode.body.push([
+                                { text: 'TOTAL PRECIOS:', bold: true, alignment: 'right', fillColor: '#e9ecef' },
+                                { text: totalPrecio, bold: true, alignment: 'center', fillColor: '#e9ecef' },
+                                { text: 'TOTAL CANTIDAD:', bold: true, alignment: 'right', fillColor: '#e9ecef' },
+                                { text: totalCantidad, bold: true, alignment: 'center', fillColor: '#e9ecef' },
+                                { text: '', fillColor: '#e9ecef' }
+                            ]);
+
+                            tableNode.body.push([
+                                { text: 'TOTAL PRECIO POR PRODUCTO:', bold: true, alignment: 'left', fillColor: '#f1f3f5' },
+                                { text: totalPrecioProducto, bold: true, alignment: 'center', fillColor: '#f1f3f5' },
+                                { text: '', fillColor: '#f1f3f5' },
+                                { text: '', fillColor: '#f1f3f5' },
+                                { text: '', fillColor: '#f1f3f5' }
+                            ]);
+                        }
+                    }
+                ],
+                language: {
+                    processing: "Procesando...",
+                    search: "Buscar:",
+                    lengthMenu: "Mostrar _MENU_ registros",
+                    info: "Mostrando _START_ a _END_ de _TOTAL_ registros",
+                    infoEmpty: "Mostrando 0 a 0 de 0 registros",
+                    infoFiltered: "(filtrado de _MAX_ registros totales)",
+                    loadingRecords: "Cargando...",
+                    zeroRecords: "No se encontraron resultados",
+                    emptyTable: "Ningún dato disponible en esta tabla",
+                    paginate: {
+                        first: "Primero",
+                        previous: "Anterior",
+                        next: "Siguiente",
+                        last: "Último"
+                    }
+                }
+            });
+        }
+
+        window.refrescarDataTable = inicializarDataTable;
+        inicializarDataTable();
+    });
+    </script>
+
+    <style>
+    label[for="filtroCategoria"] {
+        color: #212529 !important;
+        font-weight: 700 !important;
+    }
+
+    #filtroCategoria {
+        color: #212529 !important;
+        background-color: #ffffff !important;
+    }
+
+    .dataTables_wrapper {
+        font-family: inherit;
+        color: #333;
+        padding: 10px 0;
+    }
+
+    .dataTables_wrapper .dataTables_filter input {
+        border: 1px solid #ced4da;
+        border-radius: 6px;
+        padding: 5px 10px;
+        outline: none;
+        background-color: #f8f9fa;
+    }
+    .dataTables_wrapper .dataTables_filter input:focus {
+        border-color: #86b7fe;
+        box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+    }
+
+    .dataTables_wrapper .dataTables_length select {
+        border: 1px solid #ced4da;
+        border-radius: 6px;
+        padding: 4px 8px;
+        background-color: #f8f9fa;
+    }
+
+    .dataTables_wrapper .dataTables_paginate .paginate_button {
+        border: 1px solid #dee2e6 !important;
+        border-radius: 6px !important;
+        background: #f8f9fa !important;
+        color: #0d6efd !important;
+        margin: 0 2px;
+    }
+
+    .dataTables_wrapper .dataTables_paginate .paginate_button.current,
+    .dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
+        background: #0d6efd !important;
+        color: white !important;
+        border-color: #0d6efd !important;
+    }
+
+    .dataTables_wrapper .dataTables_paginate .paginate_button:hover {
+        background: #e9ecef !important;
+        color: #0a58ca !important;
+        border-color: #dee2e6 !important;
+    }
+
+    .dt-buttons {
+        margin-bottom: 15px;
+        display: flex;
+        gap: 10px;
+    }
+
+    button.dt-button.buttons-html5 {
+        border-radius: 8px !important;
+        padding: 8px 16px !important;
+        font-weight: 600 !important;
+        font-size: 14px !important;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1) !important;
+        transition: all 0.3s ease !important;
+        border: none !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+    }
+
+    button.dt-button.buttons-excel {
+        background: linear-gradient(135deg, #28a745, #20c997) !important;
+        color: #ffffff !important;
+    }
+    button.dt-button.buttons-excel:hover {
+        background: linear-gradient(135deg, #218838, #1ba87e) !important;
+        transform: translateY(-2px);
+        box-shadow: 0 6px 12px rgba(40, 167, 69, 0.3) !important;
+        color: #ffffff !important;
+    }
+
+    button.dt-button.buttons-pdf {
+        background: linear-gradient(135deg, #dc3545, #fd7e14) !important;
+        color: #ffffff !important;
+    }
+    button.dt-button.buttons-pdf:hover {
+        background: linear-gradient(135deg, #bb2d3b, #e86b02) !important;
+        transform: translateY(-2px);
+        box-shadow: 0 6px 12px rgba(220, 53, 69, 0.3) !important;
+        color: #ffffff !important;
+    }
+    </style>
 
     <script type="module" src="js/bootstrap.bundle.min.js"></script>
     <script src="js/sweetalert2.all.min.js"></script>
